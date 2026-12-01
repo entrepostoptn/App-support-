@@ -105,7 +105,7 @@ interface DataContextValue {
 
 const DEFAULT_SETTINGS: AppSettings = {
   id: 'app',
-  appName: 'TechField – Gestão Técnica',
+  appName: 'Gestão Técnica',
   companyName: '',
   recurrenceThresholdCount: 3,
   recurrenceWindowDays: 90,

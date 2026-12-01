@@ -23,6 +23,12 @@ app.use(
         baseName === 'manifest.webmanifest'
       ) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      } else if (
+        baseName === 'apple-touch-icon.png' ||
+        baseName === 'favicon.ico' ||
+        baseName.startsWith('mark-')
+      ) {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       }
     },
   })

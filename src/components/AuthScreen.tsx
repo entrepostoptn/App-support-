@@ -169,7 +169,7 @@ export const AuthScreen: React.FC = () => {
             <Wrench className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">TechField – Gestão Técnica</h1>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Gestão Técnica</h1>
             <p className="text-xs text-slate-500">Suporte em campo, patrimônio e infraestrutura</p>
           </div>
         </div>

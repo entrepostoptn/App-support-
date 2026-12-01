@@ -121,7 +121,7 @@ export async function ensureSystemDefaultsSeeded(isAdminUser: boolean): Promise<
   if (!settingsSnap.exists()) {
     const batch = writeBatch(db);
     batch.set(settingsRef, {
-      appName: 'TechField – Gestão Técnica',
+      appName: 'Gestão Técnica',
       companyName: '',
       recurrenceThresholdCount: 3,
       recurrenceWindowDays: 90,
