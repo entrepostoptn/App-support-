@@ -27,19 +27,19 @@ export default defineConfig(() => {
           scope: '/',
           icons: [
             {
-              src: '/mark-icon-192.png',
+              src: '/mark-logo-192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/mark-icon-512.png',
+              src: '/mark-logo-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/mark-icon-maskable-512.png',
+              src: '/mark-logo-maskable-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
