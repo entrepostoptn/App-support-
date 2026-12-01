@@ -18,7 +18,6 @@ import {
   UserCheck,
   Users,
   Wifi,
-  Wrench,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -134,8 +133,8 @@ export const NavigationShell: React.FC<Props> = ({ activeRoute, onNavigate, chil
       {/* Desktop Left Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-slate-200 z-30">
         <div className="h-14 px-5 flex items-center gap-2.5 border-b border-slate-200 shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-            <Wrench className="w-4 h-4" />
+          <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0">
+            <img src="/mark-app-180.png" alt={settings.appName} className="w-full h-full object-cover" />
           </div>
           <span className="font-display font-bold text-sm text-slate-900 truncate">
             {settings.appName}
@@ -209,8 +208,8 @@ export const NavigationShell: React.FC<Props> = ({ activeRoute, onNavigate, chil
         {/* Compact Sticky Top Header */}
         <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-3 pt-safe">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="lg:hidden w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-              <Wrench className="w-4 h-4" />
+            <div className="lg:hidden w-8 h-8 rounded-lg overflow-hidden shrink-0">
+              <img src="/mark-app-180.png" alt={settings.appName} className="w-full h-full object-cover" />
             </div>
             <span className="font-display font-bold text-sm sm:text-base text-slate-900 truncate">
               {settings.appName}

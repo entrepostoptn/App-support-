@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, KeyRound, Mail, RefreshCw, ShieldAlert, Wrench } from 'lucide-react';
+import { ArrowRight, KeyRound, Mail, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const AuthScreen: React.FC = () => {
@@ -165,8 +165,8 @@ export const AuthScreen: React.FC = () => {
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center p-4 sm:p-6">
       <div className="w-full max-w-md mx-auto bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
-            <Wrench className="w-5 h-5" />
+          <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0">
+            <img src="/mark-app-180.png" alt="Gestão Técnica" className="w-full h-full object-cover" />
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Gestão Técnica</h1>
