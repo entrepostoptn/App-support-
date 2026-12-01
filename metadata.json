@@ -1,0 +1,6 @@
+{
+  "name": "TechField – Gestão Técnica",
+  "description": "Sistema corporativo mobile-first para gestão de suporte técnico em campo, manutenção preventiva e corretiva, patrimônio de equipamentos, estoque, procedimentos e operadoras.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

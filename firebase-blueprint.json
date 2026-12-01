@@ -1,0 +1,549 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated application user profile with role and granular module permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "supervisor", "technician", "viewer"] },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "permissions", "createdAt", "updatedAt"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Pre-authorized user invitation created by administrators before first sign-in.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "supervisor", "technician", "viewer"] },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "active", "permissions", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Technical staff or employee record, independent from app login accounts.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "roleTitle": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "department": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "roleTitle", "active", "createdAt", "updatedAt"]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Store or business unit where technical operations and equipment exist.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tradeName": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 100 },
+        "state": { "type": "string", "maxLength": 40 },
+        "zipCode": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "localManager": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "photoUrls": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "status", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Dynamic equipment and procedure category.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "iconKey": { "type": "string", "maxLength": 40 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "applicableFields": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "order", "active", "createdAt", "updatedAt"]
+    },
+    "Subcategory": {
+      "title": "Subcategory",
+      "description": "Dynamic subcategory linked to a parent category.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "name", "order", "active", "createdAt", "updatedAt"]
+    },
+    "EquipmentModel": {
+      "title": "EquipmentModel",
+      "description": "Standardized hardware model catalog entry.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subcategoryId": { "type": "string", "maxLength": 128 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "modelName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "specs": { "type": "string", "maxLength": 1000 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "brand", "modelName", "active", "createdAt", "updatedAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Individual tracked equipment asset with full lifecycle traceability.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subcategoryId": { "type": "string", "maxLength": 128 },
+        "modelId": { "type": "string", "maxLength": 128 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "model": { "type": "string", "maxLength": 120 },
+        "serialNumber": { "type": "string", "maxLength": 100 },
+        "assetTag": { "type": "string", "maxLength": 80 },
+        "internalId": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "location": { "type": "string", "maxLength": 120 },
+        "station": { "type": "string", "maxLength": 80 },
+        "ip": { "type": "string", "maxLength": 64 },
+        "installedAt": { "type": "string", "maxLength": 40 },
+        "acquiredAt": { "type": "string", "maxLength": 40 },
+        "status": {
+          "type": "string",
+          "enum": ["active", "maintenance", "awaiting_repair", "awaiting_replacement", "reserve", "in_stock", "decommissioned", "discarded"]
+        },
+        "physicalCondition": { "type": "string", "enum": ["good", "fair", "damaged", "unusable"] },
+        "photoUrl": { "type": "string", "maxLength": 500000 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "categoryId", "internalId", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ServiceOrder": {
+      "title": "ServiceOrder",
+      "description": "Field technical service order and maintenance record.",
+      "type": "object",
+      "properties": {
+        "osNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "storeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "technicianId": { "type": "string", "maxLength": 128 },
+        "technicianName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "openedDate": { "type": "string", "maxLength": 20 },
+        "openedTime": { "type": "string", "maxLength": 10 },
+        "serviceType": {
+          "type": "string",
+          "enum": ["preventive", "corrective", "installation", "replacement", "inspection", "configuration", "network", "software", "other"]
+        },
+        "problem": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "diagnosis": { "type": "string", "maxLength": 2000 },
+        "procedureApplied": { "type": "string", "maxLength": 3000 },
+        "result": { "type": "string", "maxLength": 1000 },
+        "materialsUsed": { "type": "array" },
+        "photoUrls": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "awaiting_part", "awaiting_equipment", "awaiting_third_party", "completed", "cancelled"]
+        },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["osNumber", "storeId", "technicianName", "serviceType", "problem", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AssetHistory": {
+      "title": "AssetHistory",
+      "description": "Immutable chronological event log for individual assets.",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "serviceOrderId": { "type": "string", "maxLength": 128 },
+        "eventType": { "type": "string", "enum": ["service_order", "maintenance", "replacement_out", "replacement_in", "transfer", "status_change", "registration"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "problem": { "type": "string", "maxLength": 1500 },
+        "diagnosis": { "type": "string", "maxLength": 1500 },
+        "solution": { "type": "string", "maxLength": 2000 },
+        "technicianName": { "type": "string", "maxLength": 120 },
+        "eventDate": { "type": "string", "maxLength": 40 },
+        "photoUrls": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "eventType", "summary", "technicianName", "eventDate", "createdBy", "createdAt"]
+    },
+    "ReplacementRecord": {
+      "title": "ReplacementRecord",
+      "description": "Formal equipment replacement record linking removed and installed assets to a service order.",
+      "type": "object",
+      "properties": {
+        "serviceOrderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "removedAssetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "removedAssetLabel": { "type": "string", "maxLength": 150 },
+        "removedBrand": { "type": "string", "maxLength": 80 },
+        "removedModel": { "type": "string", "maxLength": 120 },
+        "removedSerial": { "type": "string", "maxLength": 100 },
+        "removedAssetTag": { "type": "string", "maxLength": 80 },
+        "removedLocation": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "enum": ["irreparable_defect", "recurrence", "upgrade", "obsolescence", "preventive", "transfer", "other"] },
+        "removedCondition": { "type": "string", "enum": ["good", "fair", "damaged", "unusable"] },
+        "destination": { "type": "string", "enum": ["maintenance", "stock", "discard", "repair"] },
+        "installedAssetId": { "type": "string", "maxLength": 128 },
+        "installedAssetLabel": { "type": "string", "maxLength": 150 },
+        "installedBrand": { "type": "string", "maxLength": 80 },
+        "installedModel": { "type": "string", "maxLength": 120 },
+        "installedSerial": { "type": "string", "maxLength": 100 },
+        "installedAssetTag": { "type": "string", "maxLength": 80 },
+        "installedLocation": { "type": "string", "maxLength": 120 },
+        "replacementDate": { "type": "string", "maxLength": 40 },
+        "technicianId": { "type": "string", "maxLength": 128 },
+        "technicianName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serviceOrderId", "storeId", "removedAssetId", "reason", "destination", "technicianName", "createdBy", "createdAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Technical stock item (spare parts, cables, peripherals, reserve units).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["equipment", "parts", "peripherals", "cables", "network_materials", "consumables", "other"] },
+        "subcategory": { "type": "string", "maxLength": 80 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "model": { "type": "string", "maxLength": 120 },
+        "serialNumber": { "type": "string", "maxLength": 100 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 30 },
+        "storageLocation": { "type": "string", "maxLength": 120 },
+        "minStock": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "quantity", "unit", "minStock", "status", "createdAt", "updatedAt"]
+    },
+    "InventoryMovement": {
+      "title": "InventoryMovement",
+      "description": "Immutable stock movement audit entry.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "movementType": { "type": "string", "enum": ["in", "out", "service_use", "transfer", "return", "adjustment"] },
+        "quantity": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "serviceOrderId": { "type": "string", "maxLength": 128 },
+        "origin": { "type": "string", "maxLength": 120 },
+        "destination": { "type": "string", "maxLength": 120 },
+        "responsibleName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "movementDate": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "itemName", "movementType", "quantity", "responsibleName", "movementDate", "createdBy", "createdAt"]
+    },
+    "Procedure": {
+      "title": "Procedure",
+      "description": "Technical knowledge base procedure with version tracking.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subcategoryId": { "type": "string", "maxLength": 128 },
+        "modelId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "steps": { "type": "array" },
+        "photoUrls": { "type": "array" },
+        "links": { "type": "array" },
+        "relatedAssetIds": { "type": "array" },
+        "relatedModel": { "type": "string", "maxLength": 120 },
+        "version": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "title", "steps", "version", "status", "authorName", "createdAt", "updatedAt"]
+    },
+    "ProcedureVersion": {
+      "title": "ProcedureVersion",
+      "description": "Immutable snapshot of a procedure version.",
+      "type": "object",
+      "properties": {
+        "procedureId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "version": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "steps": { "type": "array" },
+        "photoUrls": { "type": "array" },
+        "links": { "type": "array" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "changeNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["procedureId", "version", "title", "steps", "authorName", "createdAt"]
+    },
+    "InternetConnection": {
+      "title": "InternetConnection",
+      "description": "Store internet link / ISP connection linked to network hardware.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "storeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "connectionType": { "type": "string", "maxLength": 60 },
+        "contractNumber": { "type": "string", "maxLength": 80 },
+        "modemId": { "type": "string", "maxLength": 80 },
+        "linkedAssetId": { "type": "string", "maxLength": 128 },
+        "ip": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["active", "unstable", "down", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "storeId", "provider", "status", "createdAt", "updatedAt"]
+    },
+    "ProviderTicket": {
+      "title": "ProviderTicket",
+      "description": "ISP / telecom provider support ticket with protocol tracking.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "connectionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "protocol": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "openedDate": { "type": "string", "maxLength": 20 },
+        "openedTime": { "type": "string", "maxLength": 10 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "attendantName": { "type": "string", "maxLength": 100 },
+        "estimatedResolution": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "awaiting_provider", "resolved", "closed"] },
+        "technicianId": { "type": "string", "maxLength": 128 },
+        "technicianName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeId", "connectionId", "provider", "protocol", "reason", "status", "technicianName", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ProviderTicketUpdate": {
+      "title": "ProviderTicketUpdate",
+      "description": "Immutable protocol update log entry.",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updateDate": { "type": "string", "maxLength": 20 },
+        "updateTime": { "type": "string", "maxLength": 10 },
+        "responsibleName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "note": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "newStatus": { "type": "string", "enum": ["open", "in_progress", "awaiting_provider", "resolved", "closed"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketId", "updateDate", "updateTime", "responsibleName", "note", "newStatus", "createdBy", "createdAt"]
+    },
+    "Credential": {
+      "title": "Credential",
+      "description": "Protected technical credential record with encrypted secret payload.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "subcategory": { "type": "string", "maxLength": 60 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "systemName": { "type": "string", "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 120 },
+        "encryptedPassword": { "type": "string", "maxLength": 2000 },
+        "iv": { "type": "string", "maxLength": 100 },
+        "ip": { "type": "string", "maxLength": 64 },
+        "port": { "type": "string", "maxLength": 20 },
+        "url": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "responsibleName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "lastChangedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "responsibleName", "lastChangedAt", "createdAt", "updatedAt"]
+    },
+    "VaultConfig": {
+      "title": "VaultConfig",
+      "description": "Restricted key material for credential AES-GCM encryption.",
+      "type": "object",
+      "properties": {
+        "keyMaterial": { "type": "string", "minLength": 16, "maxLength": 512 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["keyMaterial", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable system-wide audit trail for operations and security events.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "actionDate": { "type": "string", "maxLength": 20 },
+        "actionTime": { "type": "string", "maxLength": 10 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "module": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "recordLabel": { "type": "string", "maxLength": 200 },
+        "changeType": { "type": "string", "enum": ["create", "update", "status_change", "archive", "replacement", "movement", "credential_view", "permission_change"] },
+        "previousValue": { "type": "string", "maxLength": 2000 },
+        "newValue": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "actionDate", "actionTime", "action", "module", "changeType", "createdAt"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Global application settings including app name, recurrence thresholds, and OS numbering.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "recurrenceThresholdCount": { "type": "number" },
+        "recurrenceWindowDays": { "type": "number" },
+        "preventiveIntervalDays": { "type": "number" },
+        "osSequenceCounter": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appName", "recurrenceThresholdCount", "recurrenceWindowDays", "preventiveIntervalDays", "osSequenceCounter", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Application user accounts and permissions"
+    },
+    "/userInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Pre-authorized user invitations keyed by email"
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Technical employees directory"
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Stores and business units"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Equipment and procedure categories"
+    },
+    "/subcategories/{subcategoryId}": {
+      "schema": { "$ref": "#/entities/Subcategory" },
+      "description": "Equipment and procedure subcategories"
+    },
+    "/equipmentModels/{modelId}": {
+      "schema": { "$ref": "#/entities/EquipmentModel" },
+      "description": "Hardware model catalog"
+    },
+    "/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/Asset" },
+      "description": "Individual tracked assets and equipment inventory"
+    },
+    "/serviceOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/ServiceOrder" },
+      "description": "Field technical service orders"
+    },
+    "/assetHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/AssetHistory" },
+      "description": "Immutable chronological equipment history"
+    },
+    "/replacements/{replacementId}": {
+      "schema": { "$ref": "#/entities/ReplacementRecord" },
+      "description": "Equipment replacement records"
+    },
+    "/inventoryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Technical stock items"
+    },
+    "/inventoryMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/InventoryMovement" },
+      "description": "Immutable stock movement log"
+    },
+    "/procedures/{procedureId}": {
+      "schema": { "$ref": "#/entities/Procedure" },
+      "description": "Technical procedures and knowledge base"
+    },
+    "/procedureVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/ProcedureVersion" },
+      "description": "Immutable procedure version snapshots"
+    },
+    "/internetConnections/{connectionId}": {
+      "schema": { "$ref": "#/entities/InternetConnection" },
+      "description": "Store internet links and carriers"
+    },
+    "/providerTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/ProviderTicket" },
+      "description": "ISP and telecom provider tickets"
+    },
+    "/providerTicketUpdates/{updateId}": {
+      "schema": { "$ref": "#/entities/ProviderTicketUpdate" },
+      "description": "Immutable provider ticket protocol updates"
+    },
+    "/credentials/{credentialId}": {
+      "schema": { "$ref": "#/entities/Credential" },
+      "description": "Protected encrypted credentials vault"
+    },
+    "/vaultConfig/{configId}": {
+      "schema": { "$ref": "#/entities/VaultConfig" },
+      "description": "Protected vault encryption configuration"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit trail"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/Settings" },
+      "description": "Global application settings"
+    }
+  }
+}

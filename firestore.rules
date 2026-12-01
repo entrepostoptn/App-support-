@@ -1,0 +1,755 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Core Identity & Validation Primitives
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(emailKey) {
+      return emailKey is string && emailKey.size() >= 3 && emailKey.size() <= 200 && emailKey.matches('^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email.lower() == 'entrepostoptn@gmail.com';
+    }
+
+    function userExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isVerified() && (
+        isBootstrapAdmin() ||
+        (userExists() && userDoc().active == true)
+      );
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrapAdmin() ||
+        (userExists() && userDoc().active == true && userDoc().role == 'admin')
+      );
+    }
+
+    function hasPerm(permKey) {
+      return isAdmin() || (
+        isActiveUser() &&
+        userDoc().permissions is map &&
+        userDoc().permissions.get(permKey, false) == true
+      );
+    }
+
+    function isBoundedStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isStringList(val, maxItems, maxItemLen) {
+      return val is list && val.size() <= maxItems && (
+        val.size() == 0 || (val[0] is string && val[0].size() <= maxItemLen)
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidPermissionsMap(p) {
+      return p is map && p.keys().hasOnly([
+        'viewDashboard', 'viewStores', 'manageStores', 'manageCategories',
+        'viewAssets', 'manageAssets', 'viewServiceOrders', 'createServiceOrders',
+        'editServiceOrders', 'manageReplacements', 'viewInventory', 'manageInventory',
+        'viewProcedures', 'manageProcedures', 'viewInternet', 'manageInternet',
+        'viewCredentials', 'manageCredentials', 'viewReports', 'manageEmployees',
+        'manageUsers', 'viewAudit', 'manageSettings'
+      ]);
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'permissions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'employeeId', 'active', 'permissions', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isBoundedStr(data.email, 3, 200)
+        && isBoundedStr(data.displayName, 1, 120)
+        && data.role in ['admin', 'supervisor', 'technician', 'viewer']
+        && isOptStr(data, 'employeeId', 128)
+        && data.active is bool
+        && isValidPermissionsMap(data.permissions)
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidUserInvite(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'active', 'permissions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'employeeId', 'active', 'permissions', 'createdAt', 'updatedAt'])
+        && isBoundedStr(data.email, 3, 200)
+        && isBoundedStr(data.displayName, 1, 120)
+        && data.role in ['admin', 'supervisor', 'technician', 'viewer']
+        && isOptStr(data, 'employeeId', 128)
+        && data.active is bool
+        && isValidPermissionsMap(data.permissions)
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['name', 'roleTitle', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'roleTitle', 'phone', 'email', 'department', 'notes', 'active', 'createdAt', 'updatedAt'])
+        && isBoundedStr(data.name, 1, 120)
+        && isBoundedStr(data.roleTitle, 1, 100)
+        && isOptStr(data, 'phone', 40)
+        && isOptStr(data, 'email', 200)
+        && isOptStr(data, 'department', 100)
+        && isOptStr(data, 'notes', 1000)
+        && data.active is bool
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidStore(data) {
+      return data.keys().hasAll(['code', 'name', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'name', 'tradeName', 'address', 'city', 'state', 'zipCode',
+          'phone', 'localManager', 'notes', 'status', 'photoUrls', 'createdAt', 'updatedAt'
+        ])
+        && isBoundedStr(data.code, 1, 40)
+        && isBoundedStr(data.name, 1, 120)
+        && isOptStr(data, 'tradeName', 120)
+        && isOptStr(data, 'address', 240)
+        && isOptStr(data, 'city', 100)
+        && isOptStr(data, 'state', 40)
+        && isOptStr(data, 'zipCode', 20)
+        && isOptStr(data, 'phone', 40)
+        && isOptStr(data, 'localManager', 120)
+        && isOptStr(data, 'notes', 2000)
+        && data.status in ['active', 'inactive']
+        && (!('photoUrls' in data) || isStringList(data.photoUrls, 5, 500000))
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'order', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'iconKey', 'imageUrl', 'order', 'active', 'applicableFields', 'createdAt', 'updatedAt'])
+        && isBoundedStr(data.name, 1, 80)
+        && isBoundedStr(data.slug, 1, 80)
+        && isOptStr(data, 'iconKey', 40)
+        && isOptStr(data, 'imageUrl', 500)
+        && data.order is number
+        && data.active is bool
+        && (!('applicableFields' in data) || isStringList(data.applicableFields, 20, 40))
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidSubcategory(data) {
+      return data.keys().hasAll(['categoryId', 'name', 'order', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['categoryId', 'name', 'order', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.categoryId)
+        && isBoundedStr(data.name, 1, 80)
+        && data.order is number
+        && data.active is bool
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidEquipmentModel(data) {
+      return data.keys().hasAll(['categoryId', 'brand', 'modelName', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['categoryId', 'subcategoryId', 'brand', 'modelName', 'specs', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.categoryId)
+        && isOptStr(data, 'subcategoryId', 128)
+        && isBoundedStr(data.brand, 1, 80)
+        && isBoundedStr(data.modelName, 1, 120)
+        && isOptStr(data, 'specs', 1000)
+        && data.active is bool
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidAsset(data) {
+      return data.keys().hasAll(['name', 'categoryId', 'internalId', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'categoryId', 'subcategoryId', 'modelId', 'brand', 'model',
+          'serialNumber', 'assetTag', 'internalId', 'storeId', 'location', 'station',
+          'ip', 'installedAt', 'acquiredAt', 'status', 'physicalCondition',
+          'photoUrl', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isBoundedStr(data.name, 1, 120)
+        && isValidId(data.categoryId)
+        && isOptStr(data, 'subcategoryId', 128)
+        && isOptStr(data, 'modelId', 128)
+        && isOptStr(data, 'brand', 80)
+        && isOptStr(data, 'model', 120)
+        && isOptStr(data, 'serialNumber', 100)
+        && isOptStr(data, 'assetTag', 80)
+        && isBoundedStr(data.internalId, 1, 60)
+        && isOptStr(data, 'storeId', 128)
+        && isOptStr(data, 'location', 120)
+        && isOptStr(data, 'station', 80)
+        && isOptStr(data, 'ip', 64)
+        && isOptStr(data, 'installedAt', 40)
+        && isOptStr(data, 'acquiredAt', 40)
+        && data.status in ['active', 'maintenance', 'awaiting_repair', 'awaiting_replacement', 'reserve', 'in_stock', 'decommissioned', 'discarded']
+        && (!('physicalCondition' in data) || data.physicalCondition in ['good', 'fair', 'damaged', 'unusable'])
+        && isOptStr(data, 'photoUrl', 500000)
+        && isOptStr(data, 'notes', 2000)
+        && isValidId(data.createdBy)
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidServiceOrder(data) {
+      return data.keys().hasAll(['osNumber', 'storeId', 'technicianName', 'serviceType', 'problem', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'osNumber', 'storeId', 'assetId', 'technicianId', 'technicianName',
+          'openedDate', 'openedTime', 'serviceType', 'problem', 'diagnosis',
+          'procedureApplied', 'result', 'materialsUsed', 'photoUrls', 'notes',
+          'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isBoundedStr(data.osNumber, 1, 40)
+        && isValidId(data.storeId)
+        && isOptStr(data, 'assetId', 128)
+        && isOptStr(data, 'technicianId', 128)
+        && isBoundedStr(data.technicianName, 1, 120)
+        && isOptStr(data, 'openedDate', 20)
+        && isOptStr(data, 'openedTime', 10)
+        && data.serviceType in ['preventive', 'corrective', 'installation', 'replacement', 'inspection', 'configuration', 'network', 'software', 'other']
+        && isBoundedStr(data.problem, 1, 2000)
+        && isOptStr(data, 'diagnosis', 2000)
+        && isOptStr(data, 'procedureApplied', 3000)
+        && isOptStr(data, 'result', 1000)
+        && (!('materialsUsed' in data) || (data.materialsUsed is list && data.materialsUsed.size() <= 30 && (data.materialsUsed.size() == 0 || data.materialsUsed[0] is map)))
+        && (!('photoUrls' in data) || isStringList(data.photoUrls, 8, 500000))
+        && isOptStr(data, 'notes', 2000)
+        && data.status in ['open', 'in_progress', 'awaiting_part', 'awaiting_equipment', 'awaiting_third_party', 'completed', 'cancelled']
+        && isValidId(data.createdBy)
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidAssetHistory(data) {
+      return data.keys().hasAll(['assetId', 'eventType', 'summary', 'technicianName', 'eventDate', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly([
+          'assetId', 'storeId', 'serviceOrderId', 'eventType', 'summary',
+          'problem', 'diagnosis', 'solution', 'technicianName', 'eventDate',
+          'photoUrls', 'createdBy', 'createdAt'
+        ])
+        && isValidId(data.assetId)
+        && isOptStr(data, 'storeId', 128)
+        && isOptStr(data, 'serviceOrderId', 128)
+        && data.eventType in ['service_order', 'maintenance', 'replacement_out', 'replacement_in', 'transfer', 'status_change', 'registration']
+        && isBoundedStr(data.summary, 1, 500)
+        && isOptStr(data, 'problem', 1500)
+        && isOptStr(data, 'diagnosis', 1500)
+        && isOptStr(data, 'solution', 2000)
+        && isBoundedStr(data.technicianName, 1, 120)
+        && isBoundedStr(data.eventDate, 4, 40)
+        && (!('photoUrls' in data) || isStringList(data.photoUrls, 8, 500000))
+        && isValidId(data.createdBy)
+        && isBoundedStr(data.createdAt, 10, 50);
+    }
+
+    function isValidReplacementRecord(data) {
+      return data.keys().hasAll(['serviceOrderId', 'storeId', 'removedAssetId', 'reason', 'destination', 'technicianName', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly([
+          'serviceOrderId', 'storeId', 'removedAssetId', 'removedAssetLabel',
+          'removedBrand', 'removedModel', 'removedSerial', 'removedAssetTag',
+          'removedLocation', 'reason', 'removedCondition', 'destination',
+          'installedAssetId', 'installedAssetLabel', 'installedBrand', 'installedModel',
+          'installedSerial', 'installedAssetTag', 'installedLocation', 'replacementDate',
+          'technicianId', 'technicianName', 'notes', 'createdBy', 'createdAt'
+        ])
+        && isValidId(data.serviceOrderId)
+        && isValidId(data.storeId)
+        && isValidId(data.removedAssetId)
+        && isOptStr(data, 'removedAssetLabel', 150)
+        && isOptStr(data, 'removedBrand', 80)
+        && isOptStr(data, 'removedModel', 120)
+        && isOptStr(data, 'removedSerial', 100)
+        && isOptStr(data, 'removedAssetTag', 80)
+        && isOptStr(data, 'removedLocation', 120)
+        && data.reason in ['irreparable_defect', 'recurrence', 'upgrade', 'obsolescence', 'preventive', 'transfer', 'other']
+        && (!('removedCondition' in data) || data.removedCondition in ['good', 'fair', 'damaged', 'unusable'])
+        && data.destination in ['maintenance', 'stock', 'discard', 'repair']
+        && isOptStr(data, 'installedAssetId', 128)
+        && isOptStr(data, 'installedAssetLabel', 150)
+        && isOptStr(data, 'installedBrand', 80)
+        && isOptStr(data, 'installedModel', 120)
+        && isOptStr(data, 'installedSerial', 100)
+        && isOptStr(data, 'installedAssetTag', 80)
+        && isOptStr(data, 'installedLocation', 120)
+        && isOptStr(data, 'replacementDate', 40)
+        && isOptStr(data, 'technicianId', 128)
+        && isBoundedStr(data.technicianName, 1, 120)
+        && isOptStr(data, 'notes', 1500)
+        && isValidId(data.createdBy)
+        && isBoundedStr(data.createdAt, 10, 50);
+    }
+
+    function isValidInventoryItem(data) {
+      return data.keys().hasAll(['name', 'category', 'quantity', 'unit', 'minStock', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'category', 'subcategory', 'brand', 'model', 'serialNumber',
+          'quantity', 'unit', 'storageLocation', 'minStock', 'status', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && isBoundedStr(data.name, 1, 120)
+        && data.category in ['equipment', 'parts', 'peripherals', 'cables', 'network_materials', 'consumables', 'other']
+        && isOptStr(data, 'subcategory', 80)
+        && isOptStr(data, 'brand', 80)
+        && isOptStr(data, 'model', 120)
+        && isOptStr(data, 'serialNumber', 100)
+        && data.quantity is number && data.quantity >= 0
+        && isBoundedStr(data.unit, 1, 30)
+        && isOptStr(data, 'storageLocation', 120)
+        && data.minStock is number && data.minStock >= 0
+        && data.status in ['active', 'inactive']
+        && isOptStr(data, 'notes', 1000)
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidInventoryMovement(data) {
+      return data.keys().hasAll(['itemId', 'itemName', 'movementType', 'quantity', 'responsibleName', 'movementDate', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly([
+          'itemId', 'itemName', 'movementType', 'quantity', 'reason',
+          'serviceOrderId', 'origin', 'destination', 'responsibleName',
+          'movementDate', 'createdBy', 'createdAt'
+        ])
+        && isValidId(data.itemId)
+        && isBoundedStr(data.itemName, 1, 120)
+        && data.movementType in ['in', 'out', 'service_use', 'transfer', 'return', 'adjustment']
+        && data.quantity is number && data.quantity >= 0
+        && isOptStr(data, 'reason', 500)
+        && isOptStr(data, 'serviceOrderId', 128)
+        && isOptStr(data, 'origin', 120)
+        && isOptStr(data, 'destination', 120)
+        && isBoundedStr(data.responsibleName, 1, 120)
+        && isBoundedStr(data.movementDate, 4, 40)
+        && isValidId(data.createdBy)
+        && isBoundedStr(data.createdAt, 10, 50);
+    }
+
+    function isValidProcedure(data) {
+      return data.keys().hasAll(['categoryId', 'title', 'steps', 'version', 'status', 'authorName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'categoryId', 'subcategoryId', 'modelId', 'title', 'description',
+          'steps', 'photoUrls', 'links', 'relatedAssetIds', 'relatedModel',
+          'version', 'status', 'authorName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.categoryId)
+        && isOptStr(data, 'subcategoryId', 128)
+        && isOptStr(data, 'modelId', 128)
+        && isBoundedStr(data.title, 1, 160)
+        && isOptStr(data, 'description', 2000)
+        && isStringList(data.steps, 30, 1000)
+        && (!('photoUrls' in data) || isStringList(data.photoUrls, 10, 500000))
+        && (!('links' in data) || isStringList(data.links, 10, 500))
+        && (!('relatedAssetIds' in data) || isStringList(data.relatedAssetIds, 20, 128))
+        && isOptStr(data, 'relatedModel', 120)
+        && data.version is number && data.version >= 1
+        && data.status in ['draft', 'published', 'archived']
+        && isBoundedStr(data.authorName, 1, 120)
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidProcedureVersion(data) {
+      return data.keys().hasAll(['procedureId', 'version', 'title', 'steps', 'authorName', 'createdAt'])
+        && data.keys().hasOnly([
+          'procedureId', 'version', 'title', 'description', 'steps',
+          'photoUrls', 'links', 'authorName', 'changeNotes', 'createdAt'
+        ])
+        && isValidId(data.procedureId)
+        && data.version is number && data.version >= 1
+        && isBoundedStr(data.title, 1, 160)
+        && isOptStr(data, 'description', 2000)
+        && isStringList(data.steps, 30, 1000)
+        && (!('photoUrls' in data) || isStringList(data.photoUrls, 10, 500000))
+        && (!('links' in data) || isStringList(data.links, 10, 500))
+        && isBoundedStr(data.authorName, 1, 120)
+        && isOptStr(data, 'changeNotes', 500)
+        && isBoundedStr(data.createdAt, 10, 50);
+    }
+
+    function isValidInternetConnection(data) {
+      return data.keys().hasAll(['name', 'storeId', 'provider', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'storeId', 'provider', 'connectionType', 'contractNumber',
+          'modemId', 'linkedAssetId', 'ip', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isBoundedStr(data.name, 1, 120)
+        && isValidId(data.storeId)
+        && isBoundedStr(data.provider, 1, 80)
+        && isOptStr(data, 'connectionType', 60)
+        && isOptStr(data, 'contractNumber', 80)
+        && isOptStr(data, 'modemId', 80)
+        && isOptStr(data, 'linkedAssetId', 128)
+        && isOptStr(data, 'ip', 64)
+        && isOptStr(data, 'notes', 1000)
+        && data.status in ['active', 'unstable', 'down', 'inactive']
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidProviderTicket(data) {
+      return data.keys().hasAll(['storeId', 'connectionId', 'provider', 'protocol', 'reason', 'status', 'technicianName', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'storeId', 'connectionId', 'provider', 'protocol', 'openedDate', 'openedTime',
+          'reason', 'description', 'attendantName', 'estimatedResolution', 'status',
+          'technicianId', 'technicianName', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.storeId)
+        && isValidId(data.connectionId)
+        && isBoundedStr(data.provider, 1, 80)
+        && isBoundedStr(data.protocol, 1, 80)
+        && isOptStr(data, 'openedDate', 20)
+        && isOptStr(data, 'openedTime', 10)
+        && isBoundedStr(data.reason, 1, 160)
+        && isOptStr(data, 'description', 2000)
+        && isOptStr(data, 'attendantName', 100)
+        && isOptStr(data, 'estimatedResolution', 80)
+        && data.status in ['open', 'in_progress', 'awaiting_provider', 'resolved', 'closed']
+        && isOptStr(data, 'technicianId', 128)
+        && isBoundedStr(data.technicianName, 1, 120)
+        && isOptStr(data, 'notes', 1500)
+        && isValidId(data.createdBy)
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidProviderTicketUpdate(data) {
+      return data.keys().hasAll(['ticketId', 'updateDate', 'updateTime', 'responsibleName', 'note', 'newStatus', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['ticketId', 'updateDate', 'updateTime', 'responsibleName', 'note', 'newStatus', 'createdBy', 'createdAt'])
+        && isValidId(data.ticketId)
+        && isBoundedStr(data.updateDate, 4, 20)
+        && isBoundedStr(data.updateTime, 2, 10)
+        && isBoundedStr(data.responsibleName, 1, 120)
+        && isBoundedStr(data.note, 1, 1500)
+        && data.newStatus in ['open', 'in_progress', 'awaiting_provider', 'resolved', 'closed']
+        && isValidId(data.createdBy)
+        && isBoundedStr(data.createdAt, 10, 50);
+    }
+
+    function isValidCredential(data) {
+      return data.keys().hasAll(['name', 'category', 'responsibleName', 'lastChangedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'category', 'subcategory', 'storeId', 'assetId', 'systemName',
+          'username', 'encryptedPassword', 'iv', 'ip', 'port', 'url', 'notes',
+          'responsibleName', 'lastChangedAt', 'createdAt', 'updatedAt'
+        ])
+        && isBoundedStr(data.name, 1, 120)
+        && isBoundedStr(data.category, 1, 60)
+        && isOptStr(data, 'subcategory', 60)
+        && isOptStr(data, 'storeId', 128)
+        && isOptStr(data, 'assetId', 128)
+        && isOptStr(data, 'systemName', 120)
+        && isOptStr(data, 'username', 120)
+        && isOptStr(data, 'encryptedPassword', 2000)
+        && isOptStr(data, 'iv', 100)
+        && isOptStr(data, 'ip', 64)
+        && isOptStr(data, 'port', 20)
+        && isOptStr(data, 'url', 500)
+        && isOptStr(data, 'notes', 1500)
+        && isBoundedStr(data.responsibleName, 1, 120)
+        && isBoundedStr(data.lastChangedAt, 10, 50)
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidVaultConfig(data) {
+      return data.keys().hasAll(['keyMaterial', 'updatedAt'])
+        && data.keys().hasOnly(['keyMaterial', 'updatedAt'])
+        && isBoundedStr(data.keyMaterial, 16, 512)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['userId', 'userName', 'actionDate', 'actionTime', 'action', 'module', 'changeType', 'createdAt'])
+        && data.keys().hasOnly([
+          'userId', 'userName', 'userEmail', 'employeeName', 'actionDate', 'actionTime',
+          'action', 'module', 'recordId', 'recordLabel', 'changeType',
+          'previousValue', 'newValue', 'createdAt'
+        ])
+        && isValidId(data.userId)
+        && isBoundedStr(data.userName, 1, 120)
+        && isOptStr(data, 'userEmail', 200)
+        && isOptStr(data, 'employeeName', 120)
+        && isBoundedStr(data.actionDate, 4, 20)
+        && isBoundedStr(data.actionTime, 2, 10)
+        && isBoundedStr(data.action, 1, 120)
+        && isBoundedStr(data.module, 1, 60)
+        && isOptStr(data, 'recordId', 128)
+        && isOptStr(data, 'recordLabel', 200)
+        && data.changeType in ['create', 'update', 'status_change', 'archive', 'replacement', 'movement', 'credential_view', 'permission_change']
+        && isOptStr(data, 'previousValue', 2000)
+        && isOptStr(data, 'newValue', 2000)
+        && isBoundedStr(data.createdAt, 10, 50);
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['appName', 'recurrenceThresholdCount', 'recurrenceWindowDays', 'preventiveIntervalDays', 'osSequenceCounter', 'updatedAt'])
+        && data.keys().hasOnly(['appName', 'companyName', 'recurrenceThresholdCount', 'recurrenceWindowDays', 'preventiveIntervalDays', 'osSequenceCounter', 'updatedAt'])
+        && isBoundedStr(data.appName, 1, 80)
+        && isOptStr(data, 'companyName', 120)
+        && data.recurrenceThresholdCount is number && data.recurrenceThresholdCount >= 2 && data.recurrenceThresholdCount <= 50
+        && data.recurrenceWindowDays is number && data.recurrenceWindowDays >= 7 && data.recurrenceWindowDays <= 365
+        && data.preventiveIntervalDays is number && data.preventiveIntervalDays >= 7 && data.preventiveIntervalDays <= 365
+        && data.osSequenceCounter is number && data.osSequenceCounter >= 0
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+
+    // Connection test doc
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Users & Invites (Strict PII & RBAC Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin() || hasPerm('manageUsers'));
+      allow list: if isAdmin() || hasPerm('manageUsers');
+      allow create: if isValidId(userId) && isVerified() && isValidUser(incoming()) && (
+        isAdmin() ||
+        hasPerm('manageUsers') ||
+        (isBootstrapAdmin() && userId == request.auth.uid && incoming().uid == request.auth.uid && incoming().role == 'admin') ||
+        (
+          userId == request.auth.uid &&
+          incoming().uid == request.auth.uid &&
+          incoming().email == request.auth.token.email.lower() &&
+          exists(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())) &&
+          incoming().role == get(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())).data.role &&
+          incoming().permissions == get(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())).data.permissions &&
+          incoming().active == get(/databases/$(database)/documents/userInvites/$(request.auth.token.email.lower())).data.active
+        )
+      );
+      allow update: if isValidId(userId) && isValidUser(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        hasPerm('manageUsers') ||
+        (
+          isVerified() &&
+          request.auth.uid == userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /userInvites/{inviteId} {
+      allow get: if isValidEmailKey(inviteId) && isVerified() && (isAdmin() || hasPerm('manageUsers') || request.auth.token.email.lower() == inviteId);
+      allow list: if isAdmin() || hasPerm('manageUsers');
+      allow create, update: if isValidEmailKey(inviteId) && isVerified() && isValidUserInvite(incoming()) && (isAdmin() || hasPerm('manageUsers'));
+      allow delete: if isValidEmailKey(inviteId) && isVerified() && (isAdmin() || hasPerm('manageUsers'));
+    }
+
+    // Employees
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(employeeId) && hasPerm('manageEmployees') && isValidEmployee(incoming());
+      allow update: if isValidId(employeeId) && hasPerm('manageEmployees') && isValidEmployee(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // Stores
+    match /stores/{storeId} {
+      allow get: if isValidId(storeId) && isActiveUser() && (hasPerm('viewStores') || hasPerm('manageStores'));
+      allow list: if isActiveUser() && (hasPerm('viewStores') || hasPerm('manageStores'));
+      allow create: if isValidId(storeId) && hasPerm('manageStores') && isValidStore(incoming());
+      allow update: if isValidId(storeId) && hasPerm('manageStores') && isValidStore(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // Categories, Subcategories, Models
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(categoryId) && hasPerm('manageCategories') && isValidCategory(incoming());
+      allow update: if isValidId(categoryId) && hasPerm('manageCategories') && isValidCategory(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /subcategories/{subcategoryId} {
+      allow get: if isValidId(subcategoryId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(subcategoryId) && hasPerm('manageCategories') && isValidSubcategory(incoming());
+      allow update: if isValidId(subcategoryId) && hasPerm('manageCategories') && isValidSubcategory(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /equipmentModels/{modelId} {
+      allow get: if isValidId(modelId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(modelId) && hasPerm('manageCategories') && isValidEquipmentModel(incoming());
+      allow update: if isValidId(modelId) && hasPerm('manageCategories') && isValidEquipmentModel(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // Assets (Equipment & Patrimonio - never deleted)
+    match /assets/{assetId} {
+      allow get: if isValidId(assetId) && isActiveUser() && (hasPerm('viewAssets') || hasPerm('manageAssets'));
+      allow list: if isActiveUser() && (hasPerm('viewAssets') || hasPerm('manageAssets'));
+      allow create: if isValidId(assetId) && hasPerm('manageAssets') && isValidAsset(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(assetId) && (hasPerm('manageAssets') || hasPerm('manageReplacements') || hasPerm('editServiceOrders')) && isValidAsset(incoming()) && incoming().createdBy == existing().createdBy && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // Service Orders (never deleted)
+    match /serviceOrders/{orderId} {
+      allow get: if isValidId(orderId) && isActiveUser() && (hasPerm('viewServiceOrders') || hasPerm('createServiceOrders') || hasPerm('editServiceOrders'));
+      allow list: if isActiveUser() && (hasPerm('viewServiceOrders') || hasPerm('createServiceOrders') || hasPerm('editServiceOrders'));
+      allow create: if isValidId(orderId) && hasPerm('createServiceOrders') && isValidServiceOrder(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(orderId) && isValidServiceOrder(incoming()) && incoming().osNumber == existing().osNumber && incoming().createdBy == existing().createdBy && incoming().createdAt == existing().createdAt && (
+        isAdmin() ||
+        (hasPerm('editServiceOrders') && existing().status != 'cancelled')
+      );
+      allow delete: if false;
+    }
+
+    // Immutable Asset History
+    match /assetHistory/{historyId} {
+      allow get: if isValidId(historyId) && isActiveUser() && (hasPerm('viewAssets') || hasPerm('viewServiceOrders'));
+      allow list: if isActiveUser() && (hasPerm('viewAssets') || hasPerm('viewServiceOrders'));
+      allow create: if isValidId(historyId) && isActiveUser() && isValidAssetHistory(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Immutable Replacements
+    match /replacements/{replacementId} {
+      allow get: if isValidId(replacementId) && isActiveUser() && (hasPerm('viewAssets') || hasPerm('manageReplacements'));
+      allow list: if isActiveUser() && (hasPerm('viewAssets') || hasPerm('manageReplacements'));
+      allow create: if isValidId(replacementId) && hasPerm('manageReplacements') && isValidReplacementRecord(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Inventory Items & Immutable Movements
+    match /inventoryItems/{itemId} {
+      allow get: if isValidId(itemId) && isActiveUser() && (hasPerm('viewInventory') || hasPerm('manageInventory'));
+      allow list: if isActiveUser() && (hasPerm('viewInventory') || hasPerm('manageInventory'));
+      allow create: if isValidId(itemId) && hasPerm('manageInventory') && isValidInventoryItem(incoming());
+      allow update: if isValidId(itemId) && (
+        hasPerm('manageInventory') ||
+        (hasPerm('editServiceOrders') && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']))
+      ) && isValidInventoryItem(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /inventoryMovements/{movementId} {
+      allow get: if isValidId(movementId) && isActiveUser() && (hasPerm('viewInventory') || hasPerm('manageInventory'));
+      allow list: if isActiveUser() && (hasPerm('viewInventory') || hasPerm('manageInventory'));
+      allow create: if isValidId(movementId) && (hasPerm('manageInventory') || hasPerm('editServiceOrders') || hasPerm('manageReplacements')) && isValidInventoryMovement(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Procedures & Immutable Version Snapshots
+    match /procedures/{procedureId} {
+      allow get: if isValidId(procedureId) && isActiveUser() && (hasPerm('viewProcedures') || hasPerm('manageProcedures'));
+      allow list: if isActiveUser() && (hasPerm('viewProcedures') || hasPerm('manageProcedures'));
+      allow create: if isValidId(procedureId) && hasPerm('manageProcedures') && isValidProcedure(incoming());
+      allow update: if isValidId(procedureId) && hasPerm('manageProcedures') && isValidProcedure(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /procedureVersions/{versionId} {
+      allow get: if isValidId(versionId) && isActiveUser() && (hasPerm('viewProcedures') || hasPerm('manageProcedures'));
+      allow list: if isActiveUser() && (hasPerm('viewProcedures') || hasPerm('manageProcedures'));
+      allow create: if isValidId(versionId) && hasPerm('manageProcedures') && isValidProcedureVersion(incoming());
+      allow update, delete: if false;
+    }
+
+    // Internet Connections, Provider Tickets & Immutable Ticket Updates
+    match /internetConnections/{connectionId} {
+      allow get: if isValidId(connectionId) && isActiveUser() && (hasPerm('viewInternet') || hasPerm('manageInternet'));
+      allow list: if isActiveUser() && (hasPerm('viewInternet') || hasPerm('manageInternet'));
+      allow create: if isValidId(connectionId) && hasPerm('manageInternet') && isValidInternetConnection(incoming());
+      allow update: if isValidId(connectionId) && hasPerm('manageInternet') && isValidInternetConnection(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /providerTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isActiveUser() && (hasPerm('viewInternet') || hasPerm('manageInternet'));
+      allow list: if isActiveUser() && (hasPerm('viewInternet') || hasPerm('manageInternet'));
+      allow create: if isValidId(ticketId) && (hasPerm('manageInternet') || hasPerm('createServiceOrders')) && isValidProviderTicket(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(ticketId) && hasPerm('manageInternet') && isValidProviderTicket(incoming()) && incoming().createdBy == existing().createdBy && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /providerTicketUpdates/{updateId} {
+      allow get: if isValidId(updateId) && isActiveUser() && (hasPerm('viewInternet') || hasPerm('manageInternet'));
+      allow list: if isActiveUser() && (hasPerm('viewInternet') || hasPerm('manageInternet'));
+      allow create: if isValidId(updateId) && (hasPerm('manageInternet') || hasPerm('createServiceOrders')) && isValidProviderTicketUpdate(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Credentials & Vault Config (Strictly Protected)
+    match /credentials/{credentialId} {
+      allow get: if isValidId(credentialId) && (hasPerm('viewCredentials') || hasPerm('manageCredentials'));
+      allow list: if hasPerm('viewCredentials') || hasPerm('manageCredentials');
+      allow create: if isValidId(credentialId) && hasPerm('manageCredentials') && isValidCredential(incoming());
+      allow update: if isValidId(credentialId) && hasPerm('manageCredentials') && isValidCredential(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /vaultConfig/{configId} {
+      allow get: if isValidId(configId) && (hasPerm('viewCredentials') || hasPerm('manageCredentials'));
+      allow list: if false;
+      allow create, update: if isValidId(configId) && (isAdmin() || hasPerm('manageCredentials')) && isValidVaultConfig(incoming());
+      allow delete: if false;
+    }
+
+    // Immutable Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || hasPerm('viewAudit'));
+      allow list: if isAdmin() || hasPerm('viewAudit');
+      allow create: if isValidId(logId) && isActiveUser() && isValidAuditLog(incoming()) && incoming().userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Global Settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(settingId) && (isAdmin() || hasPerm('manageSettings')) && isValidSettings(incoming());
+      allow update: if isValidId(settingId) && isValidSettings(incoming()) && (
+        isAdmin() ||
+        hasPerm('manageSettings') ||
+        (hasPerm('createServiceOrders') && incoming().diff(existing()).affectedKeys().hasOnly(['osSequenceCounter', 'updatedAt']))
+      );
+      allow delete: if false;
+    }
+  }
+}
