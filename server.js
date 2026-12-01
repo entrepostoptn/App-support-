@@ -28,7 +28,14 @@ app.use(
   })
 );
 
-app.get('*', (_req, res) => {
+app.get('*', (req, res) => {
+  if (
+    req.path.startsWith('/assets/') ||
+    /\.(?:js|mjs|css|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|webmanifest|json)$/i.test(req.path)
+  ) {
+    res.status(404).type('text/plain').send('Arquivo estático não encontrado.');
+    return;
+  }
   if (!fs.existsSync(indexFile)) {
     res.status(503).send('Aplicação ainda não compilada. Execute "npm run build".');
     return;
