@@ -1,0 +1,44 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const distDir = path.join(__dirname, 'dist');
+const indexFile = path.join(distDir, 'index.html');
+
+const app = express();
+app.disable('x-powered-by');
+
+app.use(
+  express.static(distDir, {
+    index: false,
+    setHeaders(res, filePath) {
+      const baseName = path.basename(filePath);
+      if (
+        baseName === 'index.html' ||
+        baseName === 'sw.js' ||
+        baseName === 'registerSW.js' ||
+        baseName === 'manifest.webmanifest'
+      ) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      }
+    },
+  })
+);
+
+app.get('*', (_req, res) => {
+  if (!fs.existsSync(indexFile)) {
+    res.status(503).send('Aplicação ainda não compilada. Execute "npm run build".');
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.sendFile(indexFile);
+});
+
+const PORT = Number(process.env.PORT) || 3000;
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`TechField server listening on port ${PORT}`);
+});
