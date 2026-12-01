@@ -359,7 +359,7 @@ export const UsersModule: React.FC<{ onToast: (m: string) => void }> = ({ onToas
       >
         <form onSubmit={handleSave} className="space-y-4">
           {!editingUser && (
-            <div>
+            <div className="space-y-1.5">
               <label className="block text-xs font-medium text-slate-700 mb-1">E-mail de acesso *</label>
               <input
                 type="email"
@@ -369,6 +369,9 @@ export const UsersModule: React.FC<{ onToast: (m: string) => void }> = ({ onToas
                 placeholder="tecnico@empresa.com"
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
               />
+              <p className="text-[11px] text-slate-500">
+                Após autorizar, o usuário entra pelo Google ou define a própria senha na aba &quot;Ativar convite&quot; da tela de login.
+              </p>
             </div>
           )}
 

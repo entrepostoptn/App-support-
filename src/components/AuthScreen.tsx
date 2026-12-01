@@ -38,6 +38,13 @@ export const AuthScreen: React.FC = () => {
     if (msg.includes('auth/email-already-in-use')) {
       return 'Este e-mail já possui conta cadastrada. Tente fazer login ou recuperar a senha.';
     }
+    if (msg.includes('auth/unauthorized-domain')) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      return `O domínio "${host}" ainda não está autorizado no Firebase Authentication. Adicione-o no Console do Firebase em Authentication > Settings > Authorized domains.`;
+    }
+    if (msg.includes('auth/popup-blocked')) {
+      return 'O navegador bloqueou a janela de login do Google. Libere pop-ups para este site e tente novamente.';
+    }
     if (msg.includes('auth/popup-closed-by-user')) {
       return 'Janela de login fechada antes da conclusão.';
     }
@@ -234,17 +241,22 @@ export const AuthScreen: React.FC = () => {
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           {mode === 'register' && (
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Nome completo</label>
-              <input
-                type="text"
-                required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Ex.: Carlos Silva"
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
+            <>
+              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                Use o mesmo e-mail já autorizado pelo administrador para definir sua senha e confirmar sua conta.
+              </p>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Nome completo</label>
+                <input
+                  type="text"
+                  required
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Ex.: Carlos Silva"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+            </>
           )}
 
           <div>
