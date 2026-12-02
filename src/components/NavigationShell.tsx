@@ -206,45 +206,47 @@ export const NavigationShell: React.FC<Props> = ({ activeRoute, onNavigate, chil
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
         {/* Compact Sticky Top Header */}
-        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-3 pt-safe">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="lg:hidden w-8 h-8 rounded-lg overflow-hidden shrink-0">
-              <img src="/mark-app-180.png" alt={settings.appName} className="w-full h-full object-cover" />
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-xs pt-safe">
+          <div className="h-14 px-4 lg:px-6 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="lg:hidden w-8 h-8 rounded-lg overflow-hidden shrink-0">
+                <img src="/mark-app-180.png" alt={settings.appName} className="w-full h-full object-cover" />
+              </div>
+              <span className="font-display font-bold text-sm sm:text-base text-slate-900 truncate">
+                {settings.appName}
+              </span>
             </div>
-            <span className="font-display font-bold text-sm sm:text-base text-slate-900 truncate">
-              {settings.appName}
-            </span>
-          </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {!isOnline && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 whitespace-nowrap">
-                <CloudOff className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Modo Offline</span>
-              </span>
-            )}
-            {isOnline && hasPendingSync && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 whitespace-nowrap">
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span className="hidden sm:inline">Sincronizando</span>
-              </span>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {!isOnline && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 whitespace-nowrap">
+                  <CloudOff className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Modo Offline</span>
+                </span>
+              )}
+              {isOnline && hasPendingSync && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 whitespace-nowrap">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span className="hidden sm:inline">Sincronizando</span>
+                </span>
+              )}
 
-            <PWAInstallButton compact />
+              <PWAInstallButton compact />
 
-            <button
-              type="button"
-              onClick={() => setAccountOpen(true)}
-              className="w-9 h-9 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center justify-center shrink-0"
-              aria-label="Conta do usuário"
-            >
-              {userInitial}
-            </button>
+              <button
+                type="button"
+                onClick={() => setAccountOpen(true)}
+                className="w-9 h-9 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center justify-center shrink-0"
+                aria-label="Conta do usuário"
+              >
+                {userInitial}
+              </button>
+            </div>
           </div>
         </header>
 
         {/* Scrollable Workspace */}
-        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 pt-5 pb-24 sm:px-6 sm:py-6 lg:pb-8 max-w-7xl w-full mx-auto">
           {activeRoute === 'menu' ? (
             <div className="space-y-4">
               <div>
@@ -280,7 +282,7 @@ export const NavigationShell: React.FC<Props> = ({ activeRoute, onNavigate, chil
 
       {/* Fixed Bottom Tab Bar (Mobile First - 5 destinations) */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-1px_3px_rgba(15,23,42,0.05)] pb-safe"
         aria-label="Navegação principal"
       >
         <div className="grid grid-cols-5 h-16 items-center">

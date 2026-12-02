@@ -162,7 +162,7 @@ export const AuthScreen: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center p-4 sm:p-6 pt-safe pb-safe">
       <div className="w-full max-w-md mx-auto bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0">

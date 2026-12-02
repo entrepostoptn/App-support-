@@ -19,7 +19,7 @@ export default defineConfig(() => {
           name: 'Gestão Técnica',
           short_name: 'Gestão Técnica',
           description: 'Gestão de suporte técnico em campo, manutenção, patrimônio de equipamentos, estoque e operadoras.',
-          theme_color: '#0F172A',
+          theme_color: '#FFFFFF',
           background_color: '#F8FAFC',
           display: 'standalone',
           orientation: 'portrait-primary',
