@@ -440,6 +440,54 @@
       },
       "required": ["userId", "userName", "actionDate", "actionTime", "action", "module", "changeType", "createdAt"]
     },
+    "PendingTask": {
+      "title": "PendingTask",
+      "description": "IT field pendency task tracked on a 4-stage Kanban board with automatic 3-day SLA alerts and immutable history.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": {
+          "type": "string",
+          "enum": ["pdv", "formatacao", "internet", "cameras", "impressoras", "balancas", "computadores", "rede", "sistemas", "outros"]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "responsibleId": { "type": "string", "maxLength": 128 },
+        "responsibleName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "priority": { "type": "string", "enum": ["low", "normal", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["pending", "alert", "in_progress", "completed", "cancelled"] },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "photoUrls": { "type": "array" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "completedByUid": { "type": "string", "maxLength": 128 },
+        "completedByName": { "type": "string", "maxLength": 120 },
+        "completionNotes": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeId", "category", "title", "responsibleName", "priority", "status", "openedAt", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "PendencyEvent": {
+      "title": "PendencyEvent",
+      "description": "Immutable chronological event log for IT pendency creations, column transitions, assignments, and completions.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventType": { "type": "string", "enum": ["created", "status_change", "updated", "completed", "cancelled", "assigned"] },
+        "fromStatus": { "type": "string", "enum": ["pending", "alert", "in_progress", "completed", "cancelled"] },
+        "toStatus": { "type": "string", "enum": ["pending", "alert", "in_progress", "completed", "cancelled"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "note": { "type": "string", "maxLength": 1500 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "storeId", "eventType", "summary", "actorUid", "actorName", "createdAt"]
+    },
     "Settings": {
       "title": "Settings",
       "description": "Global application settings including app name, recurrence thresholds, and OS numbering.",
@@ -540,6 +588,14 @@
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Immutable audit trail"
+    },
+    "/pendingTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/PendingTask" },
+      "description": "IT field pendencies Kanban board and full history"
+    },
+    "/pendencyEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/PendencyEvent" },
+      "description": "Immutable change timeline for IT pendencies"
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/Settings" },

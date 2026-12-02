@@ -173,7 +173,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const hasPermission = (key: PermissionKey): boolean => {
     if (!currentUser || !currentUser.active) return false;
     if (isAdmin) return true;
-    return Boolean(currentUser.permissions?.[key]);
+    const explicit = currentUser.permissions?.[key];
+    if (explicit !== undefined) return Boolean(explicit);
+    if (key === 'viewPendencies') {
+      return Boolean(
+        currentUser.permissions?.viewServiceOrders ||
+          currentUser.permissions?.createServiceOrders ||
+          currentUser.permissions?.editServiceOrders
+      );
+    }
+    if (key === 'managePendencies') {
+      return Boolean(
+        currentUser.permissions?.createServiceOrders ||
+          currentUser.permissions?.editServiceOrders
+      );
+    }
+    return false;
   };
 
   const signInWithGoogle = async () => {

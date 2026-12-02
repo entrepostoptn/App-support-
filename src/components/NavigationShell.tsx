@@ -7,6 +7,7 @@ import {
   FolderTree,
   HardDrive,
   Home,
+  Kanban,
   KeyRound,
   LogOut,
   Menu,
@@ -45,6 +46,13 @@ export const NavigationShell: React.FC<Props> = ({ activeRoute, onNavigate, chil
     icon: React.ReactNode;
     visible: boolean;
   }[] = [
+    {
+      route: 'pendencies',
+      label: 'Pendências de TI',
+      desc: 'Quadro Kanban em lojas, alertas +3 dias e histórico',
+      icon: <Kanban className="w-5 h-5" />,
+      visible: hasPermission('viewPendencies') || hasPermission('managePendencies'),
+    },
     {
       route: 'inventory',
       label: 'Estoque Técnico',

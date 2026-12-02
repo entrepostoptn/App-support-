@@ -4,6 +4,7 @@ import {
   BookOpen,
   ClipboardPlus,
   HardDrive,
+  Kanban,
   PlusCircle,
   Search,
   Store as StoreIcon,
@@ -12,6 +13,11 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { computeAssetRecurrence, formatDateBR, formatTime24 } from '../lib/formatters';
+import {
+  formatElapsedTimePT,
+  getEffectivePendencyColumn,
+  getPendencyDisplayStatusLabel,
+} from '../lib/pendencyHelpers';
 import type { ActiveRoute } from '../types';
 import { SERVICE_STATUS_LABELS, PROVIDER_TICKET_STATUS_LABELS } from '../types';
 
@@ -31,10 +37,12 @@ export const DashboardModule: React.FC<Props> = ({ onNavigate }) => {
     inventoryMovements,
     procedures,
     providerTickets,
+    pendingTasks,
     settings,
   } = useData();
 
   const now = new Date();
+  const nowMs = now.getTime();
   const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
   const activeStores = stores.filter((s) => s.status === 'active');
@@ -48,6 +56,12 @@ export const DashboardModule: React.FC<Props> = ({ onNavigate }) => {
     (o) => o.status === 'in_progress' || o.status === 'awaiting_part' || o.status === 'awaiting_equipment' || o.status === 'awaiting_third_party'
   );
   const completedOrders = serviceOrders.filter((o) => o.status === 'completed');
+
+  const openPendencies = pendingTasks.filter((t) => getEffectivePendencyColumn(t, nowMs) !== 'completed');
+  const alertPendencies = pendingTasks.filter((t) => getEffectivePendencyColumn(t, nowMs) === 'alert');
+  const monthlyCompletedPendencies = pendingTasks.filter(
+    (t) => t.status === 'completed' && (t.completedAt || '').startsWith(currentMonthPrefix)
+  );
 
   const openProviderTickets = providerTickets.filter((t) => t.status === 'open' || t.status === 'in_progress');
   const awaitingProviderTickets = providerTickets.filter((t) => t.status === 'awaiting_provider');
@@ -100,8 +114,11 @@ export const DashboardModule: React.FC<Props> = ({ onNavigate }) => {
     { label: 'Aguardando substituição', value: awaitingRepAssets.length, route: 'assets', filter: 'awaiting_replacement', tone: awaitingRepAssets.length > 0 ? 'danger' : 'default' },
     { label: 'Equipamentos em estoque', value: inStockAssets.length, route: 'assets', filter: 'in_stock' },
     { label: 'Atendimentos abertos', value: openOrders.length, route: 'serviceOrders', filter: 'open', tone: openOrders.length > 0 ? 'warning' : 'default' },
+    { label: 'Pendências TI abertas', value: openPendencies.length, route: 'pendencies', filter: 'pending', tone: alertPendencies.length > 0 ? 'danger' : openPendencies.length > 0 ? 'warning' : 'default' },
+    { label: 'Pendências em alerta (+3d)', value: alertPendencies.length, route: 'pendencies', filter: 'alert', tone: alertPendencies.length > 0 ? 'danger' : 'default' },
     { label: 'Em andamento / espera', value: inProgressOrders.length, route: 'serviceOrders', filter: 'in_progress' },
     { label: 'Atendimentos concluídos', value: completedOrders.length, route: 'serviceOrders', filter: 'completed' },
+    { label: 'Pendências concluídas (mês)', value: monthlyCompletedPendencies.length, route: 'pendencies', filter: 'completed', tone: 'success' },
     { label: 'Chamados operadoras abertos', value: openProviderTickets.length, route: 'internet', filter: 'open', tone: openProviderTickets.length > 0 ? 'danger' : 'default' },
     { label: 'Aguardando operadora', value: awaitingProviderTickets.length, route: 'internet', filter: 'awaiting_provider', tone: awaitingProviderTickets.length > 0 ? 'warning' : 'default' },
     { label: 'Manutenções no mês', value: monthlyMaintenances.length, route: 'serviceOrders', filter: 'all' },
@@ -111,6 +128,15 @@ export const DashboardModule: React.FC<Props> = ({ onNavigate }) => {
 
   // Unified recent activity stream
   const recentFeed = [
+    ...pendingTasks.slice(0, 4).map((t) => ({
+      id: `pend-${t.id}`,
+      title: `Pendência · ${getPendencyDisplayStatusLabel(t, nowMs)}`,
+      sub: `${stores.find((s) => s.id === t.storeId)?.name || 'Loja'} · ${t.title}`,
+      date: formatDateBR(t.openedAt),
+      time: formatElapsedTimePT(t.openedAt, nowMs),
+      sortKey: t.updatedAt,
+      onClick: () => onNavigate('pendencies'),
+    })),
     ...serviceOrders.slice(0, 4).map((o) => ({
       id: `os-${o.id}`,
       title: `${o.osNumber} · ${SERVICE_STATUS_LABELS[o.status]}`,
@@ -216,6 +242,17 @@ export const DashboardModule: React.FC<Props> = ({ onNavigate }) => {
             </button>
           )}
 
+          {hasPermission('viewPendencies') && (
+            <button
+              type="button"
+              onClick={() => onNavigate('pendencies')}
+              className="min-h-[68px] rounded-2xl bg-white border border-slate-200 hover:border-slate-300 text-slate-900 p-3.5 flex flex-col items-start justify-between text-left transition-colors active:scale-[0.98]"
+            >
+              <Kanban className="w-5 h-5 text-blue-700" />
+              <span className="text-xs font-semibold mt-2 leading-tight">Pendências de TI</span>
+            </button>
+          )}
+
           {hasPermission('manageAssets') && (
             <button
               type="button"
@@ -230,7 +267,8 @@ export const DashboardModule: React.FC<Props> = ({ onNavigate }) => {
       </section>
 
       {/* Operational Alerts */}
-      {(recurrentAssets.length > 0 ||
+      {(alertPendencies.length > 0 ||
+        recurrentAssets.length > 0 ||
         awaitingRepAssets.length > 0 ||
         openOrders.length > 0 ||
         openProviderTickets.length > 0 ||
@@ -239,6 +277,23 @@ export const DashboardModule: React.FC<Props> = ({ onNavigate }) => {
         <section className="space-y-2.5">
           <h2 className="text-sm font-semibold text-slate-900">Alertas Operacionais</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {alertPendencies.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onNavigate('pendencies', { filter: 'alert' })}
+                className="rounded-2xl bg-red-50 border border-red-200 p-3.5 text-left flex items-start gap-3 hover:bg-red-100/70 transition-colors"
+              >
+                <AlertTriangle className="w-5 h-5 text-red-700 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-red-900">
+                    {alertPendencies.length} pendência(s) em alerta (+3 dias)
+                  </div>
+                  <div className="text-xs text-red-700 mt-0.5 truncate">
+                    {alertPendencies[0].title}
+                  </div>
+                </div>
+              </button>
+            )}
             {recurrentAssets.length > 0 && (
               <button
                 type="button"

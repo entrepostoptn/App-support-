@@ -89,11 +89,20 @@ service cloud.firestore {
       return p is map && p.keys().hasOnly([
         'viewDashboard', 'viewStores', 'manageStores', 'manageCategories',
         'viewAssets', 'manageAssets', 'viewServiceOrders', 'createServiceOrders',
-        'editServiceOrders', 'manageReplacements', 'viewInventory', 'manageInventory',
+        'editServiceOrders', 'viewPendencies', 'managePendencies',
+        'manageReplacements', 'viewInventory', 'manageInventory',
         'viewProcedures', 'manageProcedures', 'viewInternet', 'manageInternet',
         'viewCredentials', 'manageCredentials', 'viewReports', 'manageEmployees',
         'manageUsers', 'viewAudit', 'manageSettings'
       ]);
+    }
+
+    function canViewPendencies() {
+      return hasPerm('viewPendencies') || hasPerm('managePendencies') || hasPerm('viewServiceOrders') || hasPerm('createServiceOrders') || hasPerm('editServiceOrders');
+    }
+
+    function canManagePendencies() {
+      return hasPerm('managePendencies') || hasPerm('createServiceOrders') || hasPerm('editServiceOrders');
     }
 
     function isValidUser(data) {
@@ -518,6 +527,53 @@ service cloud.firestore {
         && isBoundedStr(data.createdAt, 10, 50);
     }
 
+    function isValidPendingTask(data) {
+      return data.keys().hasAll(['storeId', 'category', 'title', 'responsibleName', 'priority', 'status', 'openedAt', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'storeId', 'category', 'title', 'description', 'responsibleId', 'responsibleName',
+          'priority', 'status', 'openedAt', 'dueDate', 'photoUrls',
+          'completedAt', 'completedByUid', 'completedByName', 'completionNotes',
+          'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.storeId)
+        && data.category in ['pdv', 'formatacao', 'internet', 'cameras', 'impressoras', 'balancas', 'computadores', 'rede', 'sistemas', 'outros']
+        && isBoundedStr(data.title, 1, 160)
+        && isOptStr(data, 'description', 1500)
+        && isOptStr(data, 'responsibleId', 128)
+        && isBoundedStr(data.responsibleName, 1, 120)
+        && data.priority in ['low', 'normal', 'high', 'urgent']
+        && data.status in ['pending', 'alert', 'in_progress', 'completed', 'cancelled']
+        && isBoundedStr(data.openedAt, 10, 50)
+        && isOptStr(data, 'dueDate', 20)
+        && (!('photoUrls' in data) || isStringList(data.photoUrls, 4, 500000))
+        && isOptStr(data, 'completedAt', 50)
+        && isOptStr(data, 'completedByUid', 128)
+        && isOptStr(data, 'completedByName', 120)
+        && isOptStr(data, 'completionNotes', 1500)
+        && isValidId(data.createdBy)
+        && isBoundedStr(data.createdByName, 1, 120)
+        && isBoundedStr(data.createdAt, 10, 50)
+        && isBoundedStr(data.updatedAt, 10, 50);
+    }
+
+    function isValidPendencyEvent(data) {
+      return data.keys().hasAll(['taskId', 'storeId', 'eventType', 'summary', 'actorUid', 'actorName', 'createdAt'])
+        && data.keys().hasOnly([
+          'taskId', 'storeId', 'eventType', 'fromStatus', 'toStatus',
+          'summary', 'note', 'actorUid', 'actorName', 'createdAt'
+        ])
+        && isValidId(data.taskId)
+        && isValidId(data.storeId)
+        && data.eventType in ['created', 'status_change', 'updated', 'completed', 'cancelled', 'assigned']
+        && (!('fromStatus' in data) || data.fromStatus in ['pending', 'alert', 'in_progress', 'completed', 'cancelled'])
+        && (!('toStatus' in data) || data.toStatus in ['pending', 'alert', 'in_progress', 'completed', 'cancelled'])
+        && isBoundedStr(data.summary, 1, 400)
+        && isOptStr(data, 'note', 1500)
+        && isValidId(data.actorUid)
+        && isBoundedStr(data.actorName, 1, 120)
+        && isBoundedStr(data.createdAt, 10, 50);
+    }
+
     function isValidSettings(data) {
       return data.keys().hasAll(['appName', 'recurrenceThresholdCount', 'recurrenceWindowDays', 'preventiveIntervalDays', 'osSequenceCounter', 'updatedAt'])
         && data.keys().hasOnly(['appName', 'companyName', 'recurrenceThresholdCount', 'recurrenceWindowDays', 'preventiveIntervalDays', 'osSequenceCounter', 'updatedAt'])
@@ -736,6 +792,30 @@ service cloud.firestore {
       allow get: if isValidId(logId) && (isAdmin() || hasPerm('viewAudit'));
       allow list: if isAdmin() || hasPerm('viewAudit');
       allow create: if isValidId(logId) && isActiveUser() && isValidAuditLog(incoming()) && incoming().userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // IT Pendencies Kanban & History (never deleted)
+    match /pendingTasks/{taskId} {
+      allow get: if isValidId(taskId) && isActiveUser() && canViewPendencies();
+      allow list: if isActiveUser() && canViewPendencies();
+      allow create: if isValidId(taskId) && isActiveUser() && canManagePendencies() && isValidPendingTask(incoming()) && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(taskId) && isActiveUser() && isValidPendingTask(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().openedAt == existing().openedAt
+        && (
+          isAdmin() ||
+          (canManagePendencies() && existing().status != 'completed' && existing().status != 'cancelled')
+        );
+      allow delete: if false;
+    }
+
+    match /pendencyEvents/{eventId} {
+      allow get: if isValidId(eventId) && isActiveUser() && canViewPendencies();
+      allow list: if isActiveUser() && canViewPendencies();
+      allow create: if isValidId(eventId) && isActiveUser() && canManagePendencies() && isValidPendencyEvent(incoming()) && incoming().actorUid == request.auth.uid;
       allow update, delete: if false;
     }
 

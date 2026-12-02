@@ -32,6 +32,11 @@ import type {
   InventoryItem,
   InventoryMovement,
   MovementType,
+  PendencyCategory,
+  PendencyEvent,
+  PendencyPriority,
+  PendencyStatus,
+  PendingTask,
   PermissionsMap,
   Procedure,
   ProcedureVersion,
@@ -45,6 +50,8 @@ import type {
   UserInvite,
   UserRole,
 } from '../types';
+import { PENDENCY_PRIORITY_LABELS, PENDENCY_STATUS_LABELS } from '../types';
+import { normalizeTargetStatusForMove, type KanbanColumnId } from '../lib/pendencyHelpers';
 
 interface DataContextValue {
   loadingData: boolean;
@@ -70,6 +77,8 @@ interface DataContextValue {
   users: AppUser[];
   userInvites: UserInvite[];
   auditLogs: AuditLog[];
+  pendingTasks: PendingTask[];
+  pendencyEvents: PendencyEvent[];
 
   // Actions
   saveStore: (input: Partial<Store> & { id?: string }) => Promise<string>;
@@ -101,6 +110,36 @@ interface DataContextValue {
   deleteUserInvite: (email: string) => Promise<void>;
   updateAppUser: (id: string, input: { displayName: string; role: UserRole; employeeId?: string; active: boolean; permissions: PermissionsMap }, previous: AppUser) => Promise<void>;
   updateSettings: (input: Partial<AppSettings>) => Promise<void>;
+  createPendingTask: (input: {
+    storeId: string;
+    category: PendencyCategory;
+    title: string;
+    description?: string;
+    responsibleId?: string;
+    responsibleName: string;
+    priority: PendencyPriority;
+    dueDate?: string;
+    photoUrls?: string[];
+  }) => Promise<string>;
+  updatePendingTask: (
+    task: PendingTask,
+    updates: {
+      storeId?: string;
+      category?: PendencyCategory;
+      title?: string;
+      description?: string;
+      responsibleId?: string;
+      responsibleName?: string;
+      priority?: PendencyPriority;
+      dueDate?: string;
+      photoUrls?: string[];
+    }
+  ) => Promise<void>;
+  movePendingTaskColumn: (task: PendingTask, targetColumn: KanbanColumnId, note?: string) => Promise<void>;
+  completePendingTask: (
+    task: PendingTask,
+    params?: { completionNotes?: string; outcome?: 'completed' | 'cancelled' }
+  ) => Promise<void>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -150,6 +189,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [users, setUsers] = useState<AppUser[]>([]);
   const [userInvites, setUserInvites] = useState<UserInvite[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [pendingTasks, setPendingTasks] = useState<PendingTask[]>([]);
+  const [pendencyEvents, setPendencyEvents] = useState<PendencyEvent[]>([]);
 
   const isReady = Boolean(currentUser && currentUser.active && firebaseUser?.emailVerified);
 
@@ -244,6 +285,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     if (isAdmin || hasPermission('viewAudit')) {
       subscribeCol<AuditLog>('auditLogs', setAuditLogs, 'createdAt', 'desc');
+    }
+    if (hasPermission('viewPendencies') || hasPermission('managePendencies')) {
+      subscribeCol<PendingTask>('pendingTasks', setPendingTasks, 'openedAt', 'desc');
+      subscribeCol<PendencyEvent>('pendencyEvents', setPendencyEvents, 'createdAt', 'desc');
     }
 
     return () => {
@@ -1192,6 +1237,229 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // ---------------- IT PENDENCIES (KANBAN & HISTORY) ----------------
+  const createPendingTask: DataContextValue['createPendingTask'] = async (input) => {
+    const actor = getActorMeta();
+    const now = new Date().toISOString();
+    const payload = stripUndefined({
+      storeId: input.storeId,
+      category: input.category,
+      title: input.title.trim(),
+      description: input.description?.trim() || undefined,
+      responsibleId: input.responsibleId || undefined,
+      responsibleName: input.responsibleName.trim(),
+      priority: input.priority,
+      status: 'pending' as PendencyStatus,
+      openedAt: now,
+      dueDate: input.dueDate?.trim() || undefined,
+      photoUrls: input.photoUrls && input.photoUrls.length > 0 ? input.photoUrls : undefined,
+      createdBy: actor.uid,
+      createdByName: actor.employeeName,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    try {
+      const ref = await addDoc(collection(db, 'pendingTasks'), payload);
+      await addDoc(
+        collection(db, 'pendencyEvents'),
+        stripUndefined({
+          taskId: ref.id,
+          storeId: input.storeId,
+          eventType: 'created',
+          toStatus: 'pending' as PendencyStatus,
+          summary: `Pendência aberta por ${actor.employeeName} · Responsável: ${payload.responsibleName}`,
+          note: payload.description?.slice(0, 300),
+          actorUid: actor.uid,
+          actorName: actor.employeeName,
+          createdAt: now,
+        })
+      );
+      await writeAudit({
+        action: 'Pendência de TI aberta',
+        module: 'Pendências de TI',
+        recordId: ref.id,
+        recordLabel: payload.title,
+        changeType: 'create',
+        newValue: JSON.stringify({
+          storeId: payload.storeId,
+          category: payload.category,
+          priority: payload.priority,
+          responsibleName: payload.responsibleName,
+        }),
+      });
+      return ref.id;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'pendingTasks');
+    }
+  };
+
+  const updatePendingTask: DataContextValue['updatePendingTask'] = async (task, updates) => {
+    const actor = getActorMeta();
+    const now = new Date().toISOString();
+    const nextResponsible = (updates.responsibleName ?? task.responsibleName).trim();
+    const nextTitle = (updates.title ?? task.title).trim();
+    const nextCategory = updates.category ?? task.category;
+    const nextPriority = updates.priority ?? task.priority;
+    const nextStoreId = updates.storeId ?? task.storeId;
+    const nextDescription =
+      updates.description !== undefined ? updates.description.trim() || undefined : task.description;
+    const nextDueDate =
+      updates.dueDate !== undefined ? updates.dueDate.trim() || undefined : task.dueDate;
+    const nextPhotos =
+      updates.photoUrls !== undefined
+        ? updates.photoUrls.length > 0
+          ? updates.photoUrls
+          : undefined
+        : task.photoUrls;
+
+    const payload = stripUndefined({
+      storeId: nextStoreId,
+      category: nextCategory,
+      title: nextTitle,
+      description: nextDescription,
+      responsibleId: updates.responsibleId !== undefined ? updates.responsibleId || undefined : task.responsibleId,
+      responsibleName: nextResponsible,
+      priority: nextPriority,
+      status: task.status,
+      openedAt: task.openedAt,
+      dueDate: nextDueDate,
+      photoUrls: nextPhotos,
+      completedAt: task.completedAt,
+      completedByUid: task.completedByUid,
+      completedByName: task.completedByName,
+      completionNotes: task.completionNotes,
+      createdBy: task.createdBy,
+      createdByName: task.createdByName,
+      createdAt: task.createdAt,
+      updatedAt: now,
+    });
+
+    try {
+      await updateDoc(doc(db, 'pendingTasks', task.id), payload);
+      const changedResponsible = nextResponsible !== task.responsibleName;
+      const summaryParts: string[] = [];
+      if (changedResponsible) summaryParts.push(`Responsável alterado para ${nextResponsible}`);
+      if (nextPriority !== task.priority) {
+        summaryParts.push(`Prioridade: ${PENDENCY_PRIORITY_LABELS[nextPriority]}`);
+      }
+      if (nextTitle !== task.title) summaryParts.push(`Título atualizado`);
+      if (summaryParts.length === 0) summaryParts.push('Dados da pendência atualizados');
+
+      await addDoc(
+        collection(db, 'pendencyEvents'),
+        stripUndefined({
+          taskId: task.id,
+          storeId: nextStoreId,
+          eventType: changedResponsible ? 'assigned' : 'updated',
+          summary: summaryParts.join(' · '),
+          actorUid: actor.uid,
+          actorName: actor.employeeName,
+          createdAt: now,
+        })
+      );
+      await writeAudit({
+        action: 'Pendência de TI atualizada',
+        module: 'Pendências de TI',
+        recordId: task.id,
+        recordLabel: nextTitle,
+        changeType: 'update',
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `pendingTasks/${task.id}`);
+    }
+  };
+
+  const movePendingTaskColumn: DataContextValue['movePendingTaskColumn'] = async (task, targetColumn, note) => {
+    const actor = getActorMeta();
+    const now = new Date().toISOString();
+    const nextStatus = normalizeTargetStatusForMove(task, targetColumn, Date.now());
+    if (nextStatus === task.status && !note) return;
+
+    try {
+      await updateDoc(doc(db, 'pendingTasks', task.id), {
+        status: nextStatus,
+        updatedAt: now,
+      });
+      await addDoc(
+        collection(db, 'pendencyEvents'),
+        stripUndefined({
+          taskId: task.id,
+          storeId: task.storeId,
+          eventType: 'status_change',
+          fromStatus: task.status,
+          toStatus: nextStatus,
+          summary: `Movida de ${PENDENCY_STATUS_LABELS[task.status]} para ${PENDENCY_STATUS_LABELS[nextStatus]}`,
+          note: note?.trim() || undefined,
+          actorUid: actor.uid,
+          actorName: actor.employeeName,
+          createdAt: now,
+        })
+      );
+      await writeAudit({
+        action: `Pendência movida para ${PENDENCY_STATUS_LABELS[nextStatus]}`,
+        module: 'Pendências de TI',
+        recordId: task.id,
+        recordLabel: task.title,
+        changeType: 'status_change',
+        previousValue: task.status,
+        newValue: nextStatus,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `pendingTasks/${task.id}`);
+    }
+  };
+
+  const completePendingTask: DataContextValue['completePendingTask'] = async (task, params) => {
+    const actor = getActorMeta();
+    const now = new Date().toISOString();
+    const outcome = params?.outcome === 'cancelled' ? 'cancelled' : 'completed';
+    const notes = params?.completionNotes?.trim() || undefined;
+
+    try {
+      await updateDoc(
+        doc(db, 'pendingTasks', task.id),
+        stripUndefined({
+          status: outcome,
+          completedAt: now,
+          completedByUid: actor.uid,
+          completedByName: actor.employeeName,
+          completionNotes: notes,
+          updatedAt: now,
+        })
+      );
+      await addDoc(
+        collection(db, 'pendencyEvents'),
+        stripUndefined({
+          taskId: task.id,
+          storeId: task.storeId,
+          eventType: outcome,
+          fromStatus: task.status,
+          toStatus: outcome,
+          summary:
+            outcome === 'completed'
+              ? `Concluída por ${actor.employeeName}`
+              : `Cancelada por ${actor.employeeName}`,
+          note: notes,
+          actorUid: actor.uid,
+          actorName: actor.employeeName,
+          createdAt: now,
+        })
+      );
+      await writeAudit({
+        action: outcome === 'completed' ? 'Pendência de TI concluída' : 'Pendência de TI cancelada',
+        module: 'Pendências de TI',
+        recordId: task.id,
+        recordLabel: task.title,
+        changeType: 'status_change',
+        previousValue: task.status,
+        newValue: outcome,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `pendingTasks/${task.id}`);
+    }
+  };
+
   return (
     <DataContext.Provider
       value={{
@@ -1218,6 +1486,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         users,
         userInvites,
         auditLogs,
+        pendingTasks,
+        pendencyEvents,
         saveStore,
         saveCategory,
         saveSubcategory,
@@ -1239,6 +1509,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteUserInvite,
         updateAppUser,
         updateSettings,
+        createPendingTask,
+        updatePendingTask,
+        movePendingTaskColumn,
+        completePendingTask,
       }}
     >
       {children}

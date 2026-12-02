@@ -12,11 +12,20 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
-import { formatDateBR } from '../lib/formatters';
+import { formatDateBR, formatTime24 } from '../lib/formatters';
+import {
+  formatElapsedTimePT,
+  getEffectivePendencyColumn,
+  getPendencyDisplayStatusLabel,
+  isPendencyOverdue,
+  parseTimeMs,
+} from '../lib/pendencyHelpers';
 import type { ActiveRoute, Store } from '../types';
 import {
   ASSET_STATUS_LABELS,
   CONNECTION_STATUS_LABELS,
+  PENDENCY_CATEGORY_LABELS,
+  PENDENCY_PRIORITY_LABELS,
   PROVIDER_TICKET_STATUS_LABELS,
   SERVICE_STATUS_LABELS,
 } from '../types';
@@ -26,7 +35,7 @@ interface Props {
   initialFilter?: string;
   initialStoreId?: string;
   onOpenAsset: (assetId: string) => void;
-  onNavigate: (route: ActiveRoute, opts?: { storeId?: string; openCreate?: boolean }) => void;
+  onNavigate: (route: ActiveRoute, opts?: { storeId?: string; openCreate?: boolean; filter?: string }) => void;
   onToast: (msg: string) => void;
 }
 
@@ -48,6 +57,7 @@ export const StoresModule: React.FC<Props> = ({
     providerTickets,
     procedures,
     credentials,
+    pendingTasks,
     saveStore,
   } = useData();
 
@@ -55,7 +65,7 @@ export const StoresModule: React.FC<Props> = ({
   const [statusFilter, setStatusFilter] = useState<string>(initialFilter);
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(initialStoreId || null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-  const [storeSection, setStoreSection] = useState<'overview' | 'orders' | 'internet' | 'procedures' | 'access'>('overview');
+  const [storeSection, setStoreSection] = useState<'overview' | 'pendencies' | 'orders' | 'internet' | 'procedures' | 'access'>('overview');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Store | null>(null);
@@ -159,6 +169,10 @@ export const StoresModule: React.FC<Props> = ({
     const storeCategoryIds = new Set(storeAssets.map((a) => a.categoryId));
     const relatedProcedures = procedures.filter((p) => storeCategoryIds.has(p.categoryId));
     const storeCredentials = credentials.filter((c) => c.storeId === selectedStore.id);
+    const nowMs = Date.now();
+    const storePendencies = pendingTasks.filter((t) => t.storeId === selectedStore.id);
+    const storeOpenPendencies = storePendencies.filter((t) => getEffectivePendencyColumn(t, nowMs) !== 'completed');
+    const storeClosedPendencies = storePendencies.filter((t) => getEffectivePendencyColumn(t, nowMs) === 'completed');
 
     const activeCatCards = categories
       .filter((c) => c.active)
@@ -250,6 +264,9 @@ export const StoresModule: React.FC<Props> = ({
               <strong className="text-slate-900 tabular-nums">{storeAssets.length}</strong> equipamentos
             </span>
             <span>
+              <strong className="text-slate-900 tabular-nums">{storeOpenPendencies.length}</strong> pendências abertas
+            </span>
+            <span>
               <strong className="text-slate-900 tabular-nums">{storeOrders.length}</strong> atendimentos
             </span>
             <span>
@@ -326,6 +343,7 @@ export const StoresModule: React.FC<Props> = ({
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {[
                 { key: 'overview', label: 'Inventário' },
+                ...(hasPermission('viewPendencies') ? [{ key: 'pendencies', label: `Pendências (${storeOpenPendencies.length})` }] : []),
                 { key: 'orders', label: `Atendimentos (${storeOrders.length})` },
                 { key: 'internet', label: `Internet (${storeConnections.length})` },
                 { key: 'procedures', label: `Procedimentos (${relatedProcedures.length})` },
@@ -400,6 +418,105 @@ export const StoresModule: React.FC<Props> = ({
                         alt={`Foto ${selectedStore.name} ${i + 1}`}
                         className="aspect-video w-full object-cover rounded-xl border border-slate-200"
                       />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {storeSection === 'pendencies' && hasPermission('viewPendencies') && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Pendências de TI da Loja ({storeOpenPendencies.length} abertas)
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('pendencies', { storeId: selectedStore.id })}
+                      className="min-h-[38px] inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-medium px-3"
+                    >
+                      Abrir no Kanban
+                    </button>
+                    {hasPermission('managePendencies') && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('pendencies', { storeId: selectedStore.id, openCreate: true })}
+                        className="min-h-[38px] inline-flex items-center gap-1 rounded-xl bg-blue-700 text-white text-xs font-medium px-3"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Nova pendência
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+                  {storeOpenPendencies.length === 0 ? (
+                    <div className="p-5 text-center text-xs text-slate-500">
+                      Nenhuma pendência em aberto nesta loja.
+                    </div>
+                  ) : (
+                    storeOpenPendencies.map((t) => {
+                      const col = getEffectivePendencyColumn(t, nowMs);
+                      const overdue = isPendencyOverdue(t, nowMs);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => onNavigate('pendencies', { storeId: selectedStore.id })}
+                          className="w-full p-4 text-left hover:bg-slate-50 space-y-1 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-900 truncate">{t.title}</span>
+                            <StatusLabel
+                              label={getPendencyDisplayStatusLabel(t, nowMs)}
+                              tone={col === 'alert' ? 'danger' : col === 'in_progress' ? 'info' : 'warning'}
+                            />
+                          </div>
+                          {t.description && (
+                            <div className="text-xs text-slate-600 line-clamp-2">{t.description}</div>
+                          )}
+                          <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                            <span>{PENDENCY_CATEGORY_LABELS[t.category]}</span>
+                            <span>Resp.: {t.responsibleName}</span>
+                            <span>Prioridade: {PENDENCY_PRIORITY_LABELS[t.priority]}</span>
+                            <span className={`tabular-nums ${overdue ? 'text-red-700 font-semibold' : ''}`}>
+                              {formatDateBR(t.openedAt)} · {formatElapsedTimePT(t.openedAt, nowMs)}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {storeClosedPendencies.length > 0 && (
+                  <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+                    <div className="px-4 py-3 text-xs font-semibold text-slate-900">
+                      Histórico concluído nesta loja ({storeClosedPendencies.length})
+                    </div>
+                    {storeClosedPendencies.slice(0, 10).map((t) => (
+                      <div key={t.id} className="p-4 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900 truncate">{t.title}</span>
+                          <StatusLabel
+                            label={t.status === 'completed' ? 'Concluído' : 'Cancelado'}
+                            tone={t.status === 'completed' ? 'success' : 'neutral'}
+                          />
+                        </div>
+                        <div className="text-slate-500">
+                          {PENDENCY_CATEGORY_LABELS[t.category]} · Concluída em{' '}
+                          {formatDateBR(t.completedAt || t.updatedAt)} {formatTime24(t.completedAt || t.updatedAt)} por{' '}
+                          {t.completedByName || t.responsibleName}
+                          {t.completedAt && t.openedAt
+                            ? ` (${formatElapsedTimePT(t.openedAt, parseTimeMs(t.completedAt))})`
+                            : ''}
+                        </div>
+                        {t.completionNotes && (
+                          <div className="text-slate-600">{t.completionNotes}</div>
+                        )}
+                      </div>
                     ))}
                   </div>
                 )}
@@ -780,6 +897,7 @@ export const StoresModule: React.FC<Props> = ({
           filteredStores.map((st) => {
             const count = assets.filter((a) => a.storeId === st.id && a.status !== 'discarded' && a.status !== 'in_stock').length;
             const openOs = serviceOrders.filter((o) => o.storeId === st.id && o.status !== 'completed' && o.status !== 'cancelled').length;
+            const openPend = pendingTasks.filter((t) => t.storeId === st.id && getEffectivePendencyColumn(t) !== 'completed').length;
             return (
               <button
                 key={st.id}
@@ -803,10 +921,11 @@ export const StoresModule: React.FC<Props> = ({
                   </div>
                 )}
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
-                  <span className="tabular-nums">
-                    <strong>{count}</strong> equipamentos · <strong>{openOs}</strong> OS abertas
+                  <span className="tabular-nums truncate">
+                    <strong>{count}</strong> equip. · <strong>{openOs}</strong> OS ·{' '}
+                    <strong className={openPend > 0 ? 'text-amber-700' : ''}>{openPend}</strong> pend.
                   </span>
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                 </div>
               </button>
             );

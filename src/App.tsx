@@ -12,6 +12,7 @@ import { CredentialsModule } from './modules/CredentialsModule';
 import { DashboardModule } from './modules/DashboardModule';
 import { InternetModule } from './modules/InternetModule';
 import { InventoryModule } from './modules/InventoryModule';
+import { PendenciesModule } from './modules/PendenciesModule';
 import { ProceduresModule } from './modules/ProceduresModule';
 import { ReportsModule } from './modules/ReportsModule';
 import { ServiceOrdersModule } from './modules/ServiceOrdersModule';
@@ -114,6 +115,16 @@ const AppWorkspace: React.FC = () => {
                 initialStoreId={navOpts.storeId}
                 initialAsset={preselectedAssetForOs}
                 onToast={(m) => showToast(m)}
+              />
+            )}
+
+            {activeRoute === 'pendencies' && (
+              <PendenciesModule
+                key={`pend-${navOpts.storeId || ''}-${navOpts.filter || ''}-${navOpts.openCreate ? '1' : '0'}`}
+                initialFilter={navOpts.filter}
+                initialStoreId={navOpts.storeId}
+                initialOpenCreate={navOpts.openCreate}
+                onToast={(m, tone) => showToast(m, tone)}
               />
             )}
 

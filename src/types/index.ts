@@ -10,6 +10,8 @@ export type PermissionKey =
   | 'viewServiceOrders'
   | 'createServiceOrders'
   | 'editServiceOrders'
+  | 'viewPendencies'
+  | 'managePendencies'
   | 'manageReplacements'
   | 'viewInventory'
   | 'manageInventory'
@@ -37,6 +39,8 @@ export const PERMISSION_LABELS: { key: PermissionKey; label: string; group: stri
   { key: 'viewServiceOrders', label: 'Consultar atendimentos (OS)', group: 'Atendimentos' },
   { key: 'createServiceOrders', label: 'Abrir novos atendimentos', group: 'Atendimentos' },
   { key: 'editServiceOrders', label: 'Atualizar e concluir atendimentos', group: 'Atendimentos' },
+  { key: 'viewPendencies', label: 'Consultar pendências de TI (Kanban)', group: 'Pendências de TI' },
+  { key: 'managePendencies', label: 'Criar, mover e concluir pendências de TI', group: 'Pendências de TI' },
   { key: 'manageReplacements', label: 'Registrar substituições patrimoniais', group: 'Patrimônio' },
   { key: 'viewInventory', label: 'Consultar estoque técnico', group: 'Estoque' },
   { key: 'manageInventory', label: 'Movimentar e editar estoque', group: 'Estoque' },
@@ -64,6 +68,8 @@ export function buildDefaultPermissions(role: UserRole): PermissionsMap {
     viewServiceOrders: val,
     createServiceOrders: val,
     editServiceOrders: val,
+    viewPendencies: val,
+    managePendencies: val,
     manageReplacements: val,
     viewInventory: val,
     manageInventory: val,
@@ -98,6 +104,8 @@ export function buildDefaultPermissions(role: UserRole): PermissionsMap {
       viewServiceOrders: true,
       createServiceOrders: true,
       editServiceOrders: true,
+      viewPendencies: true,
+      managePendencies: true,
       manageReplacements: true,
       viewInventory: true,
       viewProcedures: true,
@@ -113,6 +121,7 @@ export function buildDefaultPermissions(role: UserRole): PermissionsMap {
     viewStores: true,
     viewAssets: true,
     viewServiceOrders: true,
+    viewPendencies: true,
     viewInventory: true,
     viewProcedures: true,
     viewInternet: true,
@@ -666,8 +675,98 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   viewer: 'Consulta',
 };
 
+export type PendencyCategory =
+  | 'pdv'
+  | 'formatacao'
+  | 'internet'
+  | 'cameras'
+  | 'impressoras'
+  | 'balancas'
+  | 'computadores'
+  | 'rede'
+  | 'sistemas'
+  | 'outros';
+
+export type PendencyPriority = 'low' | 'normal' | 'high' | 'urgent';
+
+export type PendencyStatus = 'pending' | 'alert' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface PendingTask {
+  id: string;
+  storeId: string;
+  category: PendencyCategory;
+  title: string;
+  description?: string;
+  responsibleId?: string;
+  responsibleName: string;
+  priority: PendencyPriority;
+  status: PendencyStatus;
+  openedAt: string;
+  dueDate?: string;
+  photoUrls?: string[];
+  completedAt?: string;
+  completedByUid?: string;
+  completedByName?: string;
+  completionNotes?: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PendencyEventType =
+  | 'created'
+  | 'status_change'
+  | 'updated'
+  | 'completed'
+  | 'cancelled'
+  | 'assigned';
+
+export interface PendencyEvent {
+  id: string;
+  taskId: string;
+  storeId: string;
+  eventType: PendencyEventType;
+  fromStatus?: PendencyStatus;
+  toStatus?: PendencyStatus;
+  summary: string;
+  note?: string;
+  actorUid: string;
+  actorName: string;
+  createdAt: string;
+}
+
+export const PENDENCY_CATEGORY_LABELS: Record<PendencyCategory, string> = {
+  pdv: 'PDV',
+  formatacao: 'Formatação',
+  internet: 'Internet',
+  cameras: 'Câmeras',
+  impressoras: 'Impressoras',
+  balancas: 'Balanças',
+  computadores: 'Computadores',
+  rede: 'Rede',
+  sistemas: 'Sistemas',
+  outros: 'Outros',
+};
+
+export const PENDENCY_PRIORITY_LABELS: Record<PendencyPriority, string> = {
+  low: 'Baixa',
+  normal: 'Normal',
+  high: 'Alta',
+  urgent: 'Urgente',
+};
+
+export const PENDENCY_STATUS_LABELS: Record<PendencyStatus, string> = {
+  pending: 'Pendentes',
+  alert: 'Em alerta',
+  in_progress: 'Em andamento',
+  completed: 'Concluído',
+  cancelled: 'Cancelado',
+};
+
 export type ActiveRoute =
   | 'dashboard'
+  | 'pendencies'
   | 'serviceOrders'
   | 'stores'
   | 'assets'
